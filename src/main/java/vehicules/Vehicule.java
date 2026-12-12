@@ -1,8 +1,13 @@
 package vehicules;
 
+import vehicules_states.AvailableState;
+import vehicules_states.OutOfServiceState;
+import vehicules_states.VehiculeState;
+
 /**
  * Un véhicule en libre service (vélo, trottinette...).
  * Il compte ses locations et devient hors service quand il en a trop fait.
+ * Ce qu'il peut faire dépend de son état (pattern State).
  */
 public abstract class Vehicule {
 
@@ -13,7 +18,7 @@ public abstract class Vehicule {
     private int nbLocations;
 
     public Vehicule() {
-        this.state = VehiculeState.AVAILABLE;
+        this.state = new AvailableState(this);
         this.nbLocations = 0;
     }
 
@@ -24,56 +29,50 @@ public abstract class Vehicule {
         return state;
     }
 
+    /** Utilisé par les états pour changer l'état du véhicule. */
+    public void setState(VehiculeState state) {
+        this.state = state;
+    }
+
     public int getNbLocations() {
         return nbLocations;
     }
 
+    public void incrementLocation() {
+        nbLocations++;
+    }
+
+    public void resetNbLocations() {
+        nbLocations = 0;
+    }
+
+    public boolean hasReachedMaxLocations() {
+        return nbLocations >= MAX_LOCATIONS;
+    }
+
     public boolean isAvailable() {
-        return state == VehiculeState.AVAILABLE;
+        return state instanceof AvailableState;
     }
 
     public boolean isOutOfService() {
-        return state == VehiculeState.OUT_OF_SERVICE;
+        return state instanceof OutOfServiceState;
     }
 
-    /** Un utilisateur loue le véhicule : il doit être disponible. */
+    // Ces quatre actions sont décidées par l'état courant.
+
     public void rent() {
-        if (state != VehiculeState.AVAILABLE) {
-            throw new IllegalStateException("Ce véhicule ne peut pas être loué : " + state);
-        }
-        state = VehiculeState.RENTED;
+        state.rent();
     }
 
-    /**
-     * Le véhicule est rendu dans une station.
-     * On compte une location de plus ; au bout de MAX_LOCATIONS il passe hors service.
-     */
     public void park() {
-        if (state != VehiculeState.RENTED) {
-            throw new IllegalStateException("Ce véhicule n'était pas loué : " + state);
-        }
-        nbLocations++;
-        if (nbLocations >= MAX_LOCATIONS) {
-            state = VehiculeState.OUT_OF_SERVICE;
-        } else {
-            state = VehiculeState.AVAILABLE;
-        }
+        state.park();
     }
 
-    /** Après la réparation, le véhicule est comme neuf. */
     public void repair() {
-        if (state != VehiculeState.OUT_OF_SERVICE) {
-            throw new IllegalStateException("Ce véhicule n'est pas en panne : " + state);
-        }
-        nbLocations = 0;
-        state = VehiculeState.AVAILABLE;
+        state.repair();
     }
 
-    /** Un véhicule garé (disponible) peut être volé. */
     public void steal() {
-        if (state != VehiculeState.AVAILABLE) {
-            throw new IllegalStateException("Ce véhicule ne peut pas être volé : " + state);
-        }
-        state = VehiculeState.STOLEN;
+        state.steal();
     }
 }

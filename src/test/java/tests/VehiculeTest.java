@@ -1,5 +1,6 @@
 package tests;
 
+import vehicules_states.*;
 import vehicules.*;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -31,14 +32,14 @@ public class VehiculeTest {
 
     @Test
     public void testNewVehiculeIsAvailable() {
-        assertEquals(VehiculeState.AVAILABLE, bike.getState());
+        assertTrue(bike.getState() instanceof AvailableState);
         assertEquals(0, bike.getNbLocations());
     }
 
     @Test
     public void testRent() {
         bike.rent();
-        assertEquals(VehiculeState.RENTED, bike.getState());
+        assertTrue(bike.getState() instanceof RentedState);
     }
 
     @Test
@@ -51,7 +52,7 @@ public class VehiculeTest {
     public void testParkAfterRent() {
         bike.rent();
         bike.park();
-        assertEquals(VehiculeState.AVAILABLE, bike.getState());
+        assertTrue(bike.getState() instanceof AvailableState);
         assertEquals(1, bike.getNbLocations());
     }
 
@@ -94,7 +95,7 @@ public class VehiculeTest {
     @Test
     public void testSteal() {
         bike.steal();
-        assertEquals(VehiculeState.STOLEN, bike.getState());
+        assertTrue(bike.getState() instanceof StolenState);
     }
 
     @Test
