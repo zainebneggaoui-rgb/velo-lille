@@ -1,91 +1,109 @@
 package main;
 
+import accessories.BasketDecorator;
+import accessories.LuggageRackDecorator;
 import control.ControlCenter;
-import exceptions.NoVehiculeException;
-import exceptions.StationFullException;
+import control.User;
 import stations.Station;
 import vehicules.ClassicBike;
 import vehicules.ElectricBike;
-import vehicules.Vehicule;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 
 /**
- * Petit programme pour voir le systeme en action.
- * Pour l'instant le centre de controle n'est pas encore prevenu automatiquement :
- * on l'appelle nous-memes apres chaque retrait et chaque depot.
+ * Petite simulation : a chaque tour, des utilisateurs louent ou rendent un velo au hasard.
+ * Le centre de controle est prevenu tout seul grace a l'Observer.
  */
 public class Main {
 
+    private static final int NB_TOURS = 20;
+
     public static void main(String[] args) throws Exception {
 
-        // --- 1. On cree le centre et deux stations avec quelques velos ---
+        // Le meme hasard a chaque lancement : on peut rejouer la simulation
+        Random random = new Random(42);
+
+        // --- Le centre, les stations et les velos du depart ---
         ControlCenter center = new ControlCenter();
-        Station s1 = new Station(10);
-        Station s2 = new Station(12);
-        for (int i = 0; i < 5; i++) {
-            s1.addVehicule(new ClassicBike());
-            s2.addVehicule(new ElectricBike());
-        }
-        System.out.println("== Depart ==");
-        afficher(s1);
-        afficher(s2);
-
-        // --- 2. Un velo est loue puis rendu 3 fois : il devient hors service ---
-        System.out.println("\n== Un velo est loue 3 fois ==");
-        Vehicule bike = null;
-        for (int i = 1; i <= 3; i++) {
-            bike = s1.takeVehicule();
-            center.vehiculeTaken(bike);
-            System.out.println("Location " + i + " : etat = " + nomEtat(bike));
-            s1.returnVehicule(bike);
-            center.vehiculeReturned(bike);
-            System.out.println("   rendu     : etat = " + nomEtat(bike)
-                    + " (locations : " + bike.getNbLocations() + ")");
-        }
-        System.out.println("Velos a reparer selon le centre : " + center.getVehiculesToRepair().size());
-
-        // --- 3. Le velo hors service ne peut plus etre retire ---
-        System.out.println("\n== Retrait suivant ==");
-        Vehicule next = s1.takeVehicule();
-        System.out.println("On obtient un autre velo : " + (next != bike));
-        s1.returnVehicule(next);
-
-        // --- 4. Le reparateur passe ---
-        System.out.println("\n== Le reparateur passe ==");
-        int repaired = center.sendRepairer();
-        System.out.println("Velos repares : " + repaired + " | etat = " + nomEtat(bike)
-                + " (locations : " + bike.getNbLocations() + ")");
-
-        // --- 5. Les cas d'erreur ---
-        System.out.println("\n== Cas d'erreur ==");
-        Station empty = new Station(10);
-        try {
-            empty.takeVehicule();
-        } catch (NoVehiculeException e) {
-            System.out.println("Station vide : " + e.getMessage());
+        List<Station> stations = new ArrayList<>();
+        stations.add(new Station(10));
+        stations.add(new Station(12));
+        stations.add(new Station(15));
+        for (Station s : stations) {
+            center.addStation(s);
+            // Des velos avec accessoires : ils coutent plus cher
+            s.addVehicule(new BasketDecorator(new ClassicBike()));
+            s.addVehicule(new LuggageRackDecorator(new ElectricBike()));
+            for (int i = 0; i < 3; i++) {
+                s.addVehicule(new ClassicBike());
+                s.addVehicule(new ElectricBike());
+            }
         }
 
-        Station full = new Station(10);
-        for (int i = 0; i < 10; i++) {
-            full.addVehicule(new ClassicBike());
-        }
-        Vehicule rented = s2.takeVehicule();
-        try {
-            full.returnVehicule(rented);
-        } catch (StationFullException e) {
-            System.out.println("Station pleine : " + e.getMessage());
+        // --- Les utilisateurs ---
+        List<User> users = new ArrayList<>();
+        users.add(new User("Alice", 12));
+        users.add(new User("Bob", 6));
+        users.add(new User("Chloe", 20));
+        users.add(new User("David", 4));
+        users.add(new User("Emma", 9));
+
+        afficherStations(stations);
+
+        // --- La simulation ---
+        for (int tour = 1; tour <= NB_TOURS; tour++) {
+            System.out.println("\n===== Tour " + tour + " =====");
+
+            int nbActions = 1 + random.nextInt(4); // entre 1 et 4 actions
+            for (int i = 0; i < nbActions; i++) {
+                User user = users.get(random.nextInt(users.size()));
+                Station station = stations.get(random.nextInt(stations.size()));
+                agir(user, station);
+            }
+
+            int repaired = center.sendRepairer();
+            if (repaired > 0) {
+                System.out.println("Le reparateur a repare " + repaired + " velo(s)");
+            }
+            afficherStations(stations);
         }
 
-        System.out.println("\n== Bilan du centre ==");
+        System.out.println("\n===== Bilan =====");
         System.out.println("Locations : " + center.getNbRentals()
                 + " | Retours : " + center.getNbReturns());
+        for (User u : users) {
+            System.out.println(u.getFullName() + " : " + u.getAccountBalance() + " euros");
+        }
     }
 
-    private static void afficher(Station s) {
-        System.out.println("Station " + s.getId() + " : "
-                + s.getNbOccupiedSpots() + "/" + s.getCapacity() + " velos");
+    /** Un utilisateur sans velo en loue un, un utilisateur avec un velo le rend. */
+    private static void agir(User user, Station station) {
+        try {
+            if (user.hasVehicule()) {
+                user.returnVehicule(station);
+                System.out.println(user.getFullName() + " rend son velo a la station " + station.getId());
+            } else {
+                user.rentVehicule(station);
+                System.out.println(user.getFullName() + " loue un velo a la station " + station.getId()
+                        + " (prix : " + user.getVehicule().getCost()
+                        + ", solde : " + user.getAccountBalance() + ")");
+            }
+        } catch (exceptions.CannotAffordVehiculeException e) {
+            user.addFunds(5);
+            System.out.println(e.getMessage() + " -> recharge de 5 euros");
+        } catch (Exception e) {
+            System.out.println(user.getFullName() + " : " + e.getMessage());
+        }
     }
 
-    private static String nomEtat(Vehicule v) {
-        return v.getState().getClass().getSimpleName();
+    private static void afficherStations(List<Station> stations) {
+        StringBuilder ligne = new StringBuilder("Stations :");
+        for (Station s : stations) {
+            ligne.append("  [").append(s.getId()).append(" : ")
+                 .append(s.getNbOccupiedSpots()).append("/").append(s.getCapacity()).append("]");
+        }
+        System.out.println(ligne);
     }
 }

@@ -21,6 +21,9 @@ public class Station {
     private final int id;
     private final List<Spot> spots = new ArrayList<>();
 
+    /** Celui qui est prévenu des retraits et des dépôts (peut être null). */
+    private StationObserver observer;
+
     public Station(int capacity) {
         if (capacity < MIN_CAPACITY || capacity > MAX_CAPACITY) {
             throw new IllegalArgumentException(
@@ -34,6 +37,10 @@ public class Station {
 
     public int getId() {
         return id;
+    }
+
+    public void addObserver(StationObserver observer) {
+        this.observer = observer;
     }
 
     public int getCapacity() {
@@ -71,19 +78,30 @@ public class Station {
         free.park(v);
     }
 
+    /** Le premier véhicule qu'on peut retirer (sans le retirer), ou null s'il n'y en a pas. */
+    public Vehicule getFirstAvailableVehicule() {
+        Spot spot = findAvailableSpot();
+        if (spot == null) {
+            return null;
+        }
+        return spot.getVehicule();
+    }
+
     /**
      * Un utilisateur retire un véhicule : on prend le premier véhicule disponible
      * (un véhicule hors service ne peut pas être retiré) et on le passe à "loué".
      */
     public Vehicule takeVehicule() throws NoVehiculeException {
-        for (Spot spot : spots) {
-            if (spot.isTaken() && spot.getVehicule().isAvailable()) {
-                Vehicule v = spot.remove();
-                v.rent();
-                return v;
-            }
+        Spot spot = findAvailableSpot();
+        if (spot == null) {
+            throw new NoVehiculeException("Aucun véhicule disponible à la station " + id);
         }
-        throw new NoVehiculeException("Aucun véhicule disponible à la station " + id);
+        Vehicule v = spot.remove();
+        v.rent();
+        if (observer != null) {
+            observer.vehiculeTaken(v);
+        }
+        return v;
     }
 
     /** Un utilisateur rend un véhicule loué : il est gardé dans un emplacement vide. */
@@ -94,6 +112,18 @@ public class Station {
         }
         v.park(); // compte la location (et peut le mettre hors service)
         free.park(v);
+        if (observer != null) {
+            observer.vehiculeReturned(v);
+        }
+    }
+
+    private Spot findAvailableSpot() {
+        for (Spot spot : spots) {
+            if (spot.isTaken() && spot.getVehicule().isAvailable()) {
+                return spot;
+            }
+        }
+        return null;
     }
 
     private Spot findEmptySpot() {
